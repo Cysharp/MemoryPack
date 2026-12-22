@@ -384,6 +384,24 @@ public partial class InstantiateFromServiceProvider
 }
 ```
 
+#### Serializing a separate payload inside a callback
+
+If a callback calls `MemoryPackSerializer.Serialize` to produce a separate byte array, use `ResetWriterState()` around the inner call. The serializer reuses writer state on the current thread, so the inner call can otherwise overwrite part of the outer payload.
+
+```csharp
+[MemoryPackIgnore]
+public byte[]? MessageBytes { get; private set; }
+
+[MemoryPackOnSerialized]
+void OnSerialized()
+{
+    using var scope = MemoryPackSerializer.ResetWriterState();
+    MessageBytes = MemoryPackSerializer.Serialize("inner");
+}
+```
+
+Disposing the scope restores the outer writer state. Keep the scope synchronous and on the same thread. Ordinary nested members serialized as part of the outer object need no reset.
+
 Define custom collection
 ---
 By default, annotated `[MemoryPackObject]` type try to serialize its members. However, if a type is a collection (`ICollection<>`, `ISet<>`, `IDictionary<,>`), use `GenerateType.Collection` to serialize it correctly.
