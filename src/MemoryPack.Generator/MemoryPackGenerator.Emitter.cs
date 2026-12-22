@@ -391,6 +391,7 @@ partial {{classOrStructOrRecord}} {{TypeName}} : IMemoryPackable<{{TypeName}}>{{
         {{registerT}}
         StaticConstructor();
     }
+{{EmitModuleInitializer(registerT)}}
 {{fixedSizeMethod}}
     [global::MemoryPack.Internal.Preserve]
     {{staticRegisterFormatterMethod}}RegisterFormatter()
@@ -459,6 +460,55 @@ partial {{classOrStructOrRecord}} {{TypeName}}
         {
             writer.AppendLine("}");
         }
+    }
+
+    string EmitModuleInitializer(string registerCall)
+    {
+        // Open generic types cannot declare module initializers.
+        if (Symbol.IsGenericType)
+        {
+            return "";
+        }
+
+        for (var containingType = Symbol.ContainingType; containingType != null; containingType = containingType.ContainingType)
+        {
+            if (containingType.IsGenericType)
+            {
+                return "";
+            }
+        }
+
+        // CS8814: module initializer methods must be accessible at the module level.
+        if (!IsAccessibleAtModuleLevel(Symbol))
+        {
+            return "";
+        }
+
+        return $$"""
+
+#if NET5_0_OR_GREATER
+    [global::MemoryPack.Internal.Preserve]
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void MemoryPackRegisterFormatter()
+    {
+        {{registerCall}}
+    }
+#endif
+
+""";
+    }
+
+    static bool IsAccessibleAtModuleLevel(INamedTypeSymbol symbol)
+    {
+        for (var current = symbol; current != null; current = current.ContainingType)
+        {
+            if (current.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private string EmitDeserializeBody()
@@ -1002,7 +1052,7 @@ partial {{classOrInterfaceOrRecord}} {{TypeName}} : IMemoryPackFormatterRegister
         {{register}}
         StaticConstructor();
     }
-
+{{EmitModuleInitializer(register)}}
     [global::MemoryPack.Internal.Preserve]
     {{staticRegisterFormatterMethod}}RegisterFormatter()
     {
@@ -1255,7 +1305,7 @@ partial class {{TypeName}} : IMemoryPackFormatterRegister
         {{register}}
         StaticConstructor();
     }
-
+{{EmitModuleInitializer(register)}}
     {{staticRegisterFormatterMethod}}RegisterFormatter()
     {
         if (!global::MemoryPack.MemoryPackFormatterProvider.IsRegistered<{{TypeName}}>())
