@@ -154,6 +154,21 @@ public static partial class MemoryPackFormatterProvider
             }
         }
 
+#if NET7_0_OR_GREATER
+        // NativeAOT can trim RegisterFormatter when T is only reached as a generic collection element.
+        var generatedFormatter = TryCreateMemoryPackableFormatter(type);
+        if (generatedFormatter != null)
+        {
+            formatter = generatedFormatter;
+            goto END;
+        }
+#endif
+
+        if (typeof(IMemoryPackFormatterRegister).IsAssignableFrom(type))
+        {
+            throw new InvalidOperationException("Type implements IMemoryPackFormatterRegister but can not found RegisterFormatter. Type: " + type.FullName);
+        }
+
         if (TypeHelpers.IsAnonymous(type))
         {
             formatter = new ErrorMemoryPackFormatter(type, "Serialize anonymous type is not supported, use record or tuple instead.");
@@ -187,7 +202,8 @@ public static partial class MemoryPackFormatterProvider
             }
             if (m == null)
             {
-                throw new InvalidOperationException("Type implements IMemoryPackFormatterRegister but can not found RegisterFormatter. Type: " + type.FullName);
+                // NativeAOT trimming can remove RegisterFormatter even though the type still implements the interface.
+                return false;
             }
             m!.Invoke(null, null); // Cache<T>.formatter will set from method
             return true;
@@ -217,6 +233,21 @@ public static partial class MemoryPackFormatterProvider
                     return;
                 }
 
+#if NET7_0_OR_GREATER
+                // NativeAOT can trim RegisterFormatter when T is only reached as a generic collection element.
+                var generatedFormatter = TryCreateMemoryPackableFormatter(type) as MemoryPackFormatter<T>;
+                if (generatedFormatter != null)
+                {
+                    formatter = generatedFormatter;
+                    goto END;
+                }
+#endif
+
+                if (typeof(IMemoryPackFormatterRegister).IsAssignableFrom(type))
+                {
+                    throw new InvalidOperationException("Type implements IMemoryPackFormatterRegister but can not found RegisterFormatter. Type: " + type.FullName);
+                }
+
                 if (TypeHelpers.IsAnonymous(type))
                 {
                     formatter = new ErrorMemoryPackFormatter<T>("Serialize anonymous type is not supported, use record or tuple instead.");
@@ -238,6 +269,20 @@ public static partial class MemoryPackFormatterProvider
             Check<T>.registered = true;
         }
     }
+
+#if NET7_0_OR_GREATER
+    static IMemoryPackFormatter? TryCreateMemoryPackableFormatter(Type type)
+    {
+        var packableType = typeof(IMemoryPackable<>).MakeGenericType(type);
+        if (!packableType.IsAssignableFrom(type))
+        {
+            return null;
+        }
+
+        var formatterType = typeof(MemoryPackableFormatter<>).MakeGenericType(type);
+        return Activator.CreateInstance(formatterType) as IMemoryPackFormatter;
+    }
+#endif
 
     internal static object? CreateGenericFormatter(Type type, bool typeIsReferenceOrContainsReferences)
     {
