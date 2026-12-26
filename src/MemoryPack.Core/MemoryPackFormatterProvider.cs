@@ -47,8 +47,27 @@ public static partial class MemoryPackFormatterProvider
     public static void Register<T>(MemoryPackFormatter<T> formatter)
     {
         Check<T>.registered = true; // avoid to call Cache() constructor called.
+        Check<T>.formatterOverridesUnmanagedArrayFastPath = !IsBuiltInUnmanagedArrayCopyFormatter(formatter);
         formatters[typeof(T)] = formatter;
         Cache<T>.formatter = formatter;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool FormatterOverridesUnmanagedArrayFastPath<T>()
+        => Check<T>.formatterOverridesUnmanagedArrayFastPath;
+
+    static bool IsBuiltInUnmanagedArrayCopyFormatter<T>(MemoryPackFormatter<T> formatter)
+    {
+        var type = formatter.GetType();
+        if (!type.IsGenericType)
+        {
+            return false;
+        }
+
+        var generic = type.GetGenericTypeDefinition();
+        return generic == typeof(UnmanagedArrayFormatter<>)
+            || generic == typeof(DangerousUnmanagedArrayFormatter<>)
+            || generic == typeof(ArrayFormatter<>);
     }
 
 #if NET7_0_OR_GREATER
@@ -199,6 +218,7 @@ public static partial class MemoryPackFormatterProvider
     static class Check<T>
     {
         public static bool registered;
+        public static bool formatterOverridesUnmanagedArrayFastPath;
     }
 
     static class Cache<T>
