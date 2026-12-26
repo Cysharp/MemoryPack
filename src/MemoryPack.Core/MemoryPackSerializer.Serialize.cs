@@ -33,7 +33,8 @@ public static partial class MemoryPackSerializer
         {
             // do nothing
         }
-        else if (typeKind == TypeHelpers.TypeKind.UnmanagedSZArray)
+        else if (typeKind == TypeHelpers.TypeKind.UnmanagedSZArray
+            && !MemoryPackFormatterProvider.FormatterOverridesUnmanagedArrayFastPath<T>())
         {
             if (value == null)
             {
@@ -102,7 +103,8 @@ public static partial class MemoryPackSerializer
         }
 #if NET7_0_OR_GREATER
         var typeKind = TypeHelpers.TryGetUnmanagedSZArrayElementSizeOrMemoryPackableFixedSize<T>(out var elementSize);
-        if (typeKind == TypeHelpers.TypeKind.UnmanagedSZArray)
+        if (typeKind == TypeHelpers.TypeKind.UnmanagedSZArray
+            && !MemoryPackFormatterProvider.FormatterOverridesUnmanagedArrayFastPath<T>())
         {
             if (value == null)
             {
